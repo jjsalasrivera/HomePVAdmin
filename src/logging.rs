@@ -275,6 +275,25 @@ mod tests {
     use super::*;
 
     #[test]
+    fn telemetry_table_creation_creates_timestamp_index() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = open_telemetry_db(dir.path()).unwrap();
+
+        let index_exists: bool = conn
+            .query_row(
+                "SELECT EXISTS(
+                    SELECT 1 FROM sqlite_master
+                    WHERE type = 'index' AND name = 'idx_samples_ts'
+                )",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+
+        assert!(index_exists);
+    }
+
+    #[test]
     fn loads_only_samples_from_the_requested_local_day() {
         let dir = tempfile::tempdir().unwrap();
         let date = NaiveDate::from_ymd_opt(2024, 1, 15).unwrap();
