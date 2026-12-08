@@ -1,0 +1,39 @@
+[connection]
+# IP fija del SDongle, del inversor con Local O&M o 192.168.200.1 (AP WiFi).
+host = "192.168.1.100"
+# 502 es lo habitual en el SDongle; el inversor con Local O&M usa 6607.
+port = 502
+# 1 con SDongle; 0 con el inversor (Local O&M / AP WiFi).
+unit_id = 1
+# "mbap" = Modbus TCP estándar.
+# "rtu"  = Modbus RTU sobre TCP con CRC. El framing depende del equipo.
+framing = "mbap"
+timeout_ms = 15000
+connect_timeout_ms = 5000
+serial_port = "/dev/ttyUSB0"
+baudrate = 9600
+transport = "tcp"
+
+[polling]
+fast_ms = 5000
+
+[control]
+# true = la aplicación nunca escribe en el inversor.
+# Para permitir escrituras, pon false y arranca `homepvadmin tui --write`
+# o usa `homepvadmin control ...` con confirmación explícita.
+read_only = true
+# Margen de seguridad sobre P_MAX al validar límites en vatios.
+max_power_margin = 0.98
+
+[logging]
+# "binary" guarda logs junto al ejecutable; también se admite una ruta explícita.
+dir = "binary"
+telemetry = true
+audit = true
+
+[installer]
+username = "installer"
+# La contraseña se lee de esta variable de entorno.
+password_env = "INVERSOR_PASSWORD"
+# Alternativa menos segura; no recomendada:
+# password = "00000a"

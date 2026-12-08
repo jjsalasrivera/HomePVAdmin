@@ -1,0 +1,8 @@
+/target/
+.venv/
+*.log
+*.log.*
+config.toml
+telemetry.db*
+audit.jsonl
+.DS_Store
