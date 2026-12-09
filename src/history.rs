@@ -15,6 +15,10 @@ pub struct Sample {
     pub import_w: f64,
     /// Potencia exportada a la red (siempre >= 0).
     pub export_w: f64,
+    /// Contador acumulado de energía importada de red (kWh), si hay medidor.
+    pub energy_imported_kwh: Option<f64>,
+    /// Contador acumulado de energía exportada a red (kWh), si hay medidor.
+    pub energy_exported_kwh: Option<f64>,
     pub limit_w: Option<f64>,
 }
 
@@ -30,6 +34,17 @@ impl History {
             samples: VecDeque::with_capacity(capacity.max(1)),
             capacity: capacity.max(1),
         }
+    }
+
+    /// Delta del contador de energía importada de red en la ventana cargada.
+    /// Devuelve `None` si no hay lecturas de contador suficientes.
+    pub fn energy_imported_delta_kwh(&self) -> Option<f64> {
+        energy_delta(self.samples.iter(), |s| s.energy_imported_kwh)
+    }
+
+    /// Delta del contador de energía exportada a red en la ventana cargada.
+    pub fn energy_exported_delta_kwh(&self) -> Option<f64> {
+        energy_delta(self.samples.iter(), |s| s.energy_exported_kwh)
     }
 
     pub fn from_samples(capacity: usize, samples: Vec<Sample>) -> Self {
@@ -151,6 +166,24 @@ impl History {
     }
 }
 
+fn energy_delta<'a>(
+    samples: impl Iterator<Item = &'a Sample>,
+    extract: impl Fn(&Sample) -> Option<f64>,
+) -> Option<f64> {
+    let mut first: Option<f64> = None;
+    let mut last: Option<f64> = None;
+    for value in samples.filter_map(extract) {
+        if first.is_none() {
+            first = Some(value);
+        }
+        last = Some(value);
+    }
+    match (first, last) {
+        (Some(start), Some(end)) if end >= start => Some(end - start),
+        _ => None,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -163,6 +196,8 @@ mod tests {
             house_w: pv_w,
             import_w: 0.0,
             export_w: 0.0,
+            energy_imported_kwh: None,
+            energy_exported_kwh: None,
             limit_w: None,
         }
     }
@@ -206,6 +241,8 @@ mod tests {
             house_w: 1.0,
             import_w: 0.0,
             export_w: 0.0,
+            energy_imported_kwh: None,
+            energy_exported_kwh: None,
             limit_w: None,
         });
         history.push(Sample {
@@ -215,6 +252,8 @@ mod tests {
             house_w: 2.0,
             import_w: 0.0,
             export_w: 0.0,
+            energy_imported_kwh: None,
+            energy_exported_kwh: None,
             limit_w: None,
         });
 
@@ -222,5 +261,21 @@ mod tests {
         assert_eq!(series.len(), 1);
         let expected_x = now.time().num_seconds_from_midnight() as f64 / 60.0;
         assert!((series[0].0 - expected_x).abs() < 1.0);
+    }
+
+    #[test]
+    fn energy_imported_delta_uses_counter_difference() {
+        let mut history = History::new(10);
+        let mut a = sample(10, 0.0);
+        a.energy_imported_kwh = Some(100.0);
+        a.energy_exported_kwh = Some(50.0);
+        let mut b = sample(5, 0.0);
+        b.energy_imported_kwh = Some(101.5);
+        b.energy_exported_kwh = Some(50.2);
+        history.push(a);
+        history.push(b);
+        assert_eq!(history.energy_imported_delta_kwh(), Some(1.5));
+        let exported = history.energy_exported_delta_kwh().unwrap();
+        assert!((exported - 0.2).abs() < 0.0001);
     }
 }

@@ -362,8 +362,22 @@ fn energy_panel(frame: &mut Frame, area: Rect, app: &App) {
     if let Some(snapshot) = app.snapshot.as_ref() {
         let live = &snapshot.live;
         lines.push(kv(
-            "Hoy",
+            "Hoy (producción)",
             Span::raw(fmt_opt(live.energy_daily_kwh, "kWh", 2)),
+        ));
+        let meter = snapshot.meter.as_ref();
+        let imported_today = app.today_history.energy_imported_delta_kwh().or_else(|| {
+            // Sin histórico local: no inventamos. El contador total se muestra abajo.
+            None
+        });
+        lines.push(kv(
+            "Hoy (consumida de red)",
+            Span::raw(fmt_opt(imported_today, "kWh", 2)),
+        ));
+        let exported_today = app.today_history.energy_exported_delta_kwh();
+        lines.push(kv(
+            "Hoy (exportada a red)",
+            Span::raw(fmt_opt(exported_today, "kWh", 2)),
         ));
         lines.push(kv(
             "Este mes",
@@ -374,12 +388,11 @@ fn energy_panel(frame: &mut Frame, area: Rect, app: &App) {
             Span::raw(fmt_opt(live.energy_yearly_kwh, "kWh", 2)),
         ));
         lines.push(kv(
-            "Total",
+            "Total producción",
             Span::raw(fmt_opt(live.energy_total_kwh, "kWh", 2)),
         ));
-        let meter = snapshot.meter.as_ref();
         lines.push(kv(
-            "Importada red",
+            "Total importada red",
             Span::raw(fmt_opt(
                 meter.and_then(|meter| meter.energy_imported_kwh),
                 "kWh",
@@ -387,7 +400,7 @@ fn energy_panel(frame: &mut Frame, area: Rect, app: &App) {
             )),
         ));
         lines.push(kv(
-            "Exportada red",
+            "Total exportada red",
             Span::raw(fmt_opt(
                 meter.and_then(|meter| meter.energy_exported_kwh),
                 "kWh",
@@ -617,6 +630,21 @@ fn history_summary(frame: &mut Frame, area: Rect, app: &App) {
         push_metric(&mut spans, "Consumo casa", sample.house_w, Color::Magenta);
         spans.push(Span::raw("     "));
         push_metric(&mut spans, "Exportado a red", sample.export_w, Color::Cyan);
+        if let Some(imported_kwh) = app.history.energy_imported_delta_kwh() {
+            spans.push(Span::raw("     "));
+            spans.push(Span::styled(
+                "Consumida de red: ",
+                Style::default()
+                    .fg(Color::Gray)
+                    .add_modifier(Modifier::BOLD),
+            ));
+            spans.push(Span::styled(
+                format!("{imported_kwh:.2} kWh"),
+                Style::default()
+                    .fg(Color::Yellow)
+                    .add_modifier(Modifier::BOLD),
+            ));
+        }
 
         let has_meter = app
             .snapshot
@@ -1488,6 +1516,8 @@ mod tests {
             house_w,
             import_w,
             export_w,
+            energy_imported_kwh: None,
+            energy_exported_kwh: None,
             limit_w: None,
         }
     }

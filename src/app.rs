@@ -220,7 +220,7 @@ pub struct App {
     pub snapshot: Option<Snapshot>,
     pub history: History,
     pub history_date: NaiveDate,
-    today_history: History,
+    pub today_history: History,
     today_date: NaiveDate,
     pub events: Vec<EventLine>,
     pub modal: Option<Modal>,
@@ -382,6 +382,10 @@ impl App {
                 7 => Some(export.limit_pct / 100.0 * snapshot.info.pmax_or_default() as f64),
                 _ => None,
             });
+        let (energy_imported_kwh, energy_exported_kwh) = match &snapshot.meter {
+            Some(meter) => (meter.energy_imported_kwh, meter.energy_exported_kwh),
+            None => (None, None),
+        };
         let sample = Sample {
             at: snapshot.at,
             pv_w,
@@ -389,6 +393,8 @@ impl App {
             house_w,
             import_w,
             export_w,
+            energy_imported_kwh,
+            energy_exported_kwh,
             limit_w,
         };
         let sample_date = sample.at.date_naive();

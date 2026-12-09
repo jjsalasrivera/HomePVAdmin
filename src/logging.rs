@@ -129,6 +129,17 @@ fn open_telemetry_db(dir: &Path) -> Result<rusqlite::Connection> {
          CREATE INDEX IF NOT EXISTS idx_samples_ts ON samples(ts_epoch);",
     )
     .context("no se pudo inicializar telemetry.db")?;
+    // Migración ligera para DBs antiguas sin columnas de energía del medidor.
+    for column in [
+        "ALTER TABLE samples ADD COLUMN energy_exported_kwh REAL",
+        "ALTER TABLE samples ADD COLUMN energy_imported_kwh REAL",
+    ] {
+        match conn.execute(column, []) {
+            Ok(_) => {}
+            Err(err) if err.to_string().contains("duplicate column name") => {}
+            Err(err) => return Err(err).context("no se pudo migrar telemetry.db"),
+        }
+    }
     Ok(conn)
 }
 
@@ -179,7 +190,7 @@ pub fn load_history_for_day(dir: &Path, date: NaiveDate) -> Result<Vec<Sample>> 
 
     let conn = open_telemetry_db(dir)?;
     let mut stmt = conn.prepare(
-        "SELECT ts, pv_power_w, active_power_w, grid_power_w, house_power_w
+        "SELECT ts, pv_power_w, active_power_w, grid_power_w, house_power_w, energy_exported_kwh, energy_imported_kwh
          FROM samples WHERE ts_epoch >= ?1 AND ts_epoch < ?2 ORDER BY ts_epoch ASC",
     )?;
     let rows = stmt.query_map([start, end], |row| {
@@ -188,12 +199,14 @@ pub fn load_history_for_day(dir: &Path, date: NaiveDate) -> Result<Vec<Sample>> 
         let ac: Option<f64> = row.get::<_, Option<f64>>(2)?;
         let grid: Option<i32> = row.get(3)?;
         let house: Option<f64> = row.get(4)?;
-        Ok((ts, pv, ac, grid, house))
+        let energy_exported_kwh: Option<f64> = row.get(5)?;
+        let energy_imported_kwh: Option<f64> = row.get(6)?;
+        Ok((ts, pv, ac, grid, house, energy_exported_kwh, energy_imported_kwh))
     })?;
 
     let mut samples = Vec::new();
     for row in rows {
-        let (ts, pv, ac, grid, house) = row?;
+        let (ts, pv, ac, grid, house, energy_exported_kwh, energy_imported_kwh) = row?;
         let Ok(ts) = DateTime::parse_from_rfc3339(&ts) else {
             continue;
         };
@@ -219,6 +232,8 @@ pub fn load_history_for_day(dir: &Path, date: NaiveDate) -> Result<Vec<Sample>> 
             house_w,
             import_w,
             export_w,
+            energy_imported_kwh,
+            energy_exported_kwh,
             limit_w: None,
         });
     }
